@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>土壌診断結果詳細</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; background: #f4f7f6; color: #333; }
+        .card { max-width: 600px; margin: 0 auto; background: white; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); overflow: hidden; }
+        
+        /* 写真表示エリア */
+        .photo-area { width: 100%; height: 280px; background: #ddd; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        .photo-area img { width: 100%; height: 100%; object-fit: cover; }
+        
+        .main-content { padding: 25px; }
+        h1 { margin: 0; font-size: 24px; border-bottom: 4px solid #007bff; padding-bottom: 8px; }
+        .stars { font-size: 24px; color: #f39c12; margin: 10px 0; }
+        
+        .section-title { font-weight: bold; color: #007bff; margin: 20px 0 10px 0; display: block; font-size: 15px; border-left: 4px solid #007bff; padding-left: 10px; }
+        
+        /* 微生物活性値 */
+        .microbial-value { font-size: 32px; font-weight: bold; color: #27ae60; margin: 5px 0; }
+        
+        /* ゲージ表示 */
+        .gauge-container { margin-bottom: 15px; }
+        .gauge-label { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; color: #555; }
+        .gauge-bar-bg { background: #eee; height: 12px; border-radius: 6px; overflow: hidden; border: 1px solid #e0e0e0; }
+        .gauge-fill { height: 100%; transition: width 1s; }
+
+        /* パラメータ一覧グリッド */
+        .param-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+        .param-item { background: #f8f9fa; padding: 10px; border-radius: 6px; font-size: 14px; border: 1px solid #eee; }
+        .param-item b { color: #888; display: block; font-size: 10px; text-transform: uppercase; margin-bottom: 2px; }
+
+        /* 課題・対策ボックス */
+        .box { padding: 15px; border-radius: 8px; font-size: 14px; margin-top: 10px; line-height: 1.6; border-left: 5px solid; }
+        .issue-box { background: #fff3cd; border-color: #ffc107; color: #856404; }
+        .action-box { background: #d4edda; border-color: #28a745; color: #155724; }
+        
+        .back-btn { display: block; text-align: center; margin-top: 30px; text-decoration: none; color: #007bff; font-weight: bold; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+<div id="content" class="card">
+    <p style="padding:50px; text-align:center;">データを読み込んでいます...</p>
+</div>
+
+<script>
+    // URLからIDを取得
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('id');
+    
+    // 保存されたデータを取得
+    const points = JSON.parse(localStorage.getItem('soilPoints')) || [];
+    const data = points.find(p => p.id == id);
+
+    if (!data) {
+        document.getElementById('content').innerHTML = "<p style='padding:50px; text-align:center;'>データが見つかりませんでした。</p>";
+    } else {
+        // 星評価の生成
+        const starHtml = "★".repeat(data.stars || 0) + "☆".repeat(5 - (data.stars || 0));
+        // パーセント計算関数
+        const getP = (v, max) => Math.min(Math.max((parseFloat(v) || 0) / max * 100, 0), 100);
+
+        document.getElementById('content').innerHTML = `
+            <div class="photo-area">
+                ${data.photo_url ? `<img src="${data.photo_url}" alt="現場写真">` : '<span style="color:#999;">写真なし</span>'}
+            </div>
+            
+            <div class="main-content">
+                <h1 style="border-color: ${data.marker_color || '#007bff'}">${data.name}</h1>
+                <div class="stars">${starHtml}</div>
+                <p style="font-size:12px; color:#666; margin-bottom:20px;">
+                    ID: ${data.field_id} | 採取日: ${data.date} | 座標: ${parseFloat(data.lat).toFixed(4)}, ${parseFloat(data.lng).toFixed(4)}
+                </p>
+
+                <span class="section-title">生物性診断</span>
+                <div style="font-size:13px; color:#666;">土壌微生物性活性値</div>
+                <div class="microbial-value">${Number(data.microbial).toLocaleString() || "未計測"}</div>
+                <div class="param-item" style="display:inline-block; margin-top:5px;">
+                    <b>BIOTREX</b> ${data.biotrex || "-"}
+                </div>
+
+                <span class="section-title">化学性・物理性（ゲージ表示）</span>
+                <div class="gauge-container">
+                    <div class="gauge-label"><span>pH (目標: 6.0-6.5)</span><span>${data.ph || 0}</span></div>
+                    <div class="gauge-bar-bg"><div class="gauge-fill" style="width:${getP(data.ph, 14)}%; background:#2ecc71;"></div></div>
+                </div>
+                <div class="gauge-container">
+                    <div class="gauge-label"><span>EC (目標: 0.1-0.4)</span><span>${data.ec || 0} mS/cm</span></div>
+                    <div class="gauge-bar-bg"><div class="gauge-fill" style="width:${getP(data.ec, 2)}%; background:#3498db;"></div></div>
+                </div>
+                <div class="gauge-container">
+                    <div style="display:flex;justify-content:space-between;font-size:12px;"><span>CEC (目標: 15-25)</span><span>${data.cec || 0}</span></div>
+                    <div class="gauge-bar-bg"><div class="gauge-fill" style="width:${getP(data.cec, 40)}%; background:#9b59b6;"></div></div>
+                </div>
+
+                <span class="section-title">詳細パラメータ</span>
+                <div class="param-grid">
+                    <div class="param-item"><b>炭素 (C)</b> ${data.c || "-"}</div>
+                    <div class="param-item"><b>窒素 (N)</b> ${data.n || "-"}</div>
+                </div>
+
+                <span class="section-title">総合コメント</span>
+                <div class="box issue-box">
+                    <b>🔴 重点課題:</b><br>${data.issues || "特にありません"}
+                </div>
+                <div class="box action-box">
+                    <b>🟢 改善対策:</b><br>${data.recommend || "現状の管理を継続してください"}
+                </div>
+
+                <a href="index.html" class="back-btn">← 地図に戻る</a>
+            </div>
+        `;
+    }
+</script>
+</body>
+</html>

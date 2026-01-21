@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>土壌診断GIS - 管理パネル</title>
+    <style>
+        body { font-family: sans-serif; padding: 20px; background: #f0f2f5; }
+        .container { max-width: 950px; margin: 0 auto; background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .form-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 20px; padding: 15px; background: #e9ecef; border-radius: 8px; }
+        .form-grid h3 { grid-column: span 4; margin: 0; font-size: 16px; border-bottom: 1px solid #ccc; padding-bottom: 5px; }
+        input, select { padding: 8px; border: 1px solid #ddd; border-radius: 4px; width: 100%; box-sizing: border-box; }
+        .section-label { grid-column: span 4; font-size: 12px; color: #666; font-weight: bold; margin-top: 10px; border-top: 1px solid #ddd; padding-top: 10px; }
+        .button-group { grid-column: span 4; display: flex; gap: 10px; }
+        button { flex: 1; padding: 12px; cursor: pointer; border: none; border-radius: 5px; background: #007bff; color: white; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 13px; }
+        th, td { border-bottom: 1px solid #ddd; padding: 10px; text-align: left; }
+        .btn-edit { background: #ffc107; padding: 5px 10px; border:none; border-radius: 3px; cursor:pointer; }
+        .btn-delete { background: #dc3545; color: white; padding: 5px 10px; border:none; border-radius: 3px; cursor:pointer; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>地点・土壌データ管理</h2>
+        <div class="form-grid">
+            <h3 id="form-title">新規登録 / 編集</h3>
+            <input type="hidden" id="edit-id">
+            <input type="text" id="name" placeholder="地点名">
+            <input type="text" id="field_id" placeholder="field_id">
+            <input type="date" id="date">
+            <input type="color" id="marker_color" value="#ff7800">
+            <input type="number" id="lat" step="0.000001" placeholder="緯度">
+            <input type="number" id="lng" step="0.000001" placeholder="経度">
+            <select id="stars">
+                <option value="0">評価</option><option value="1">★1</option><option value="2">★2</option>
+                <option value="3">★3</option><option value="4">★4</option><option value="5">★5</option>
+            </select>
+            <div class="section-label">診断パラメータ [cite: 16-27, 46-48]</div>
+            <input type="number" id="microbial" placeholder="微生物活性値">
+            <input type="text" id="biotrex" placeholder="BIOTREX">
+            <input type="number" id="ph" step="0.1" placeholder="pH">
+            <input type="number" id="ec" step="0.01" placeholder="EC">
+            <input type="number" id="cec" step="0.1" placeholder="CEC">
+            <input type="number" id="c" step="0.000001" placeholder="炭素(C)">
+            <input type="number" id="n" step="0.000001" placeholder="窒素(N)">
+            <input type="text" id="issues" placeholder="課題" style="grid-column: span 2;">
+            <input type="text" id="recommend" placeholder="対策" style="grid-column: span 2;">
+            <input type="text" id="photo_url" placeholder="写真URL" style="grid-column: span 4;">
+            <div class="button-group">
+                <button onclick="saveData()">保存</button>
+                <button onclick="resetForm()" id="cancel-btn" style="background:#6c757d; display:none;">キャンセル</button>
+            </div>
+        </div>
+        <table id="point-table">
+            <thead><tr><th>地点名</th><th>色</th><th>評価</th><th>座標</th><th>操作</th></tr></thead>
+            <tbody></tbody>
+        </table>
+        <br><a href="index.html" style="text-decoration:none; color:#007bff; font-weight:bold;">← 地図に戻る</a>
+    </div>
+
+    <script>
+        let points = JSON.parse(localStorage.getItem('soilPoints')) || [];
+
+        function renderTable() {
+            const tbody = document.querySelector('#point-table tbody');
+            tbody.innerHTML = '';
+            points.forEach((p, i) => {
+                tbody.innerHTML += `<tr>
+                    <td><b>${p.name}</b></td>
+                    <td><div style="width:15px;height:15px;background:${p.marker_color};border-radius:50%;"></div></td>
+                    <td>★${p.stars}</td>
+                    <td><small>${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</small></td>
+                    <td>
+                        <button class="btn-edit" onclick="startEdit(${p.id})">編集</button>
+                        <button class="btn-delete" onclick="removePoint(${i})">削除</button>
+                    </td>
+                </tr>`;
+            });
+            localStorage.setItem('soilPoints', JSON.stringify(points));
+        }
+
+        function saveData() {
+            const editId = document.getElementById('edit-id').value;
+            const p = {
+                id: editId ? parseInt(editId) : Date.now(),
+                name: document.getElementById('name').value, field_id: document.getElementById('field_id').value,
+                date: document.getElementById('date').value, marker_color: document.getElementById('marker_color').value,
+                lat: parseFloat(document.getElementById('lat').value), lng: parseFloat(document.getElementById('lng').value),
+                stars: parseInt(document.getElementById('stars').value), microbial: document.getElementById('microbial').value,
+                ph: document.getElementById('ph').value, ec: document.getElementById('ec').value,
+                cec: document.getElementById('cec').value, c: document.getElementById('c').value,
+                n: document.getElementById('n').value, biotrex: document.getElementById('biotrex').value,
+                issues: document.getElementById('issues').value, recommend: document.getElementById('recommend').value,
+                photo_url: document.getElementById('photo_url').value
+            };
+            if(!p.name || isNaN(p.lat)) return alert("地点名と座標は必須です");
+            if (editId) { const idx = points.findIndex(item => item.id === p.id); points[idx] = p; }
+            else { points.push(p); }
+            renderTable(); resetForm(); alert("保存完了");
+        }
+
+        function startEdit(id) {
+            const p = points.find(item => item.id === id);
+            document.getElementById('edit-id').value = p.id;
+            document.getElementById('name').value = p.name;
+            document.getElementById('field_id').value = p.field_id;
+            document.getElementById('lat').value = p.lat;
+            document.getElementById('lng').value = p.lng;
+            document.getElementById('marker_color').value = p.marker_color;
+            document.getElementById('stars').value = p.stars;
+            document.getElementById('microbial').value = p.microbial;
+            document.getElementById('ph').value = p.ph;
+            document.getElementById('ec').value = p.ec;
+            document.getElementById('cec').value = p.cec;
+            document.getElementById('issues').value = p.issues;
+            document.getElementById('recommend').value = p.recommend;
+            document.getElementById('form-title').innerText = "編集モード";
+            document.getElementById('cancel-btn').style.display = "inline-block";
+            window.scrollTo({top:0, behavior:'smooth'});
+        }
+
+        function resetForm() {
+            document.getElementById('edit-id').value = "";
+            document.querySelectorAll('input').forEach(i => i.value = '');
+            document.getElementById('form-title').innerText = "新規登録 / 編集";
+            document.getElementById('cancel-btn').style.display = "none";
+        }
+
+        function removePoint(i) { if(confirm("削除しますか？")) { points.splice(i, 1); renderTable(); } }
+        renderTable();
+    </script>
+</body>
+</html>
